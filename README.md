@@ -15,6 +15,8 @@ This workspace has a local `.env` with a MongoDB URI and generated `JWT_SECRET` 
 
 To create the first admin and test the add/delete user flow, import `postman/Add-Delete-User.postman_collection.json` and follow `postman/README.md`. Admin creation requires the `ADMIN_SETUP_KEY` from your local `.env` and succeeds only while no admin credentials are configured. Admin login returns the token used by the other requests.
 
+For user self deletion, use `DELETE /fivlia/account` with the user token returned by OTP verification. It removes the user's account and content without an admin token. See `SELF_DELETE_ACCOUNT_API.md` and `postman/Self-Delete-Account.postman_collection.json`.
+
 S3 settings are needed for image upload and image validation routes. Firebase service account credentials are needed for push notifications. SMS sending also needs API credentials in the admin settings stored in MongoDB. Fill these in before using the corresponding features.
 
 The local `.env` is ignored by Git. Keep credentials there and do not commit them.

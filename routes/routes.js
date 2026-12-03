@@ -56,6 +56,7 @@ const {
   addAdminUser,
   editAdminUser,
   deleteAdminUser,
+  deleteOwnAccount,
   getProfile,
   updateFcmToken,
   editProfile,
@@ -105,6 +106,7 @@ router.get("/getUsers", getUsers);
 router.post("/admin/add-user", verifyAdminToken, addAdminUser);
 router.post("/admin/edit-user/:userId", verifyAdminToken, editAdminUser);
 router.delete("/admin/delete-user/:userId", verifyAdminToken, deleteAdminUser);
+router.delete("/account", verifyToken, deleteOwnAccount);
 router.get("/getProfile", verifyToken, getProfile);
 // ---------------- CATEGORY ROUTES ----------------
 

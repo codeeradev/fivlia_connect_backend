@@ -1,5 +1,7 @@
 # Delete User API for the Admin Mobile App
 
+For a signed-in user deleting their own account, use `DELETE /account` with the user's token. See `SELF_DELETE_ACCOUNT_API.md`. The endpoint below is only for administrators deleting another user.
+
 Use this endpoint to permanently delete a user from the admin app. It requires an admin login token. A normal user token cannot call it. The API refuses deletion when the user has related records.
 
 ## Base URL

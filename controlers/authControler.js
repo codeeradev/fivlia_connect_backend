@@ -14,6 +14,11 @@ const { sendMessages } = require("../utils/sendMessages");
 const HelpForm = require("../modals/help_form");
 const Rating = require("../modals/rating");
 const Earning = require("../modals/earning");
+const AccountDeletionCleanup = require("../modals/accountDeletionCleanup");
+const {
+  getOwnedMediaKeys,
+  processAccountDeletionCleanup,
+} = require("../utils/accountDeletionCleanup");
 
 const {
   normalizeFcmToken,
@@ -655,5 +660,158 @@ exports.deleteAdminUser = async (req, res) => {
   } catch (error) {
     console.error("Delete admin user error:", error);
     return res.status(500).json({ message: "Failed to delete user" });
+  }
+};
+
+exports.deleteOwnAccount = async (req, res) => {
+  const userId = req.user?._id;
+  if (!userId) {
+    return res.status(401).json({ message: "User token is required" });
+  }
+
+  let session;
+  try {
+    session = await mongoose.startSession();
+    let accountFound = false;
+    let mediaCleanupJob = null;
+
+    await session.withTransaction(async () => {
+      const user = await User.findById(userId)
+        .select("_id mobileNumber image adharFrontImage adharBackImage")
+        .session(session)
+        .lean();
+      if (!user) return;
+      accountFound = true;
+
+      const ownedProducts = await Product.find({ userId })
+        .select("_id image")
+        .session(session)
+        .lean();
+      const productIds = ownedProducts.map((product) => product._id);
+      const ownedBanners = await Banner.find({ userId })
+        .select("_id image")
+        .session(session)
+        .lean();
+      const mediaKeys = getOwnedMediaKeys([
+        user.image,
+        user.adharFrontImage,
+        user.adharBackImage,
+        ...ownedProducts.map((product) => product.image),
+        ...ownedBanners.map((banner) => banner.image),
+      ]);
+
+      const ratingsOnOtherProducts = await Rating.find({
+        userId,
+        productId: { $nin: productIds },
+      })
+        .select("productId")
+        .session(session)
+        .lean();
+      const affectedProductIds = [
+        ...new Map(
+          ratingsOnOtherProducts.map((rating) => [
+            String(rating.productId),
+            rating.productId,
+          ]),
+        ).values(),
+      ];
+
+      await Rating.deleteMany({
+        $or: [{ userId }, { productId: { $in: productIds } }],
+      }).session(session);
+
+      if (affectedProductIds.length) {
+        const ratingTotals = await Rating.aggregate([
+          { $match: { productId: { $in: affectedProductIds } } },
+          {
+            $group: {
+              _id: "$productId",
+              ratingSum: { $sum: "$value" },
+              ratingCount: { $sum: 1 },
+            },
+          },
+        ]).session(session);
+        const totalsByProduct = new Map(
+          ratingTotals.map((total) => [String(total._id), total]),
+        );
+        await Product.bulkWrite(
+          affectedProductIds.map((productId) => {
+            const total = totalsByProduct.get(String(productId));
+            const ratingSum = total?.ratingSum || 0;
+            const ratingCount = total?.ratingCount || 0;
+            return {
+              updateOne: {
+                filter: { _id: productId },
+                update: {
+                  $set: {
+                    ratingSum,
+                    ratingCount,
+                    rating: ratingCount ? ratingSum / ratingCount : 0,
+                  },
+                },
+              },
+            };
+          }),
+          { session },
+        );
+      }
+
+      if (productIds.length) {
+        await Banner.updateMany(
+          { productId: { $in: productIds } },
+          { $pull: { productId: { $in: productIds } } },
+        ).session(session);
+      }
+
+      await Product.deleteMany({ userId }).session(session);
+      await Banner.deleteMany({ userId }).session(session);
+      await UserNotification.deleteMany({ userId }).session(session);
+      await HelpForm.deleteMany({ userId }).session(session);
+      await Earning.updateMany({ userId }, { $set: { userId: null } }).session(session);
+
+      if (user.mobileNumber) {
+        await OtpModel.deleteMany({ mobileNumber: user.mobileNumber }).session(session);
+      }
+
+      const deleted = await User.deleteOne({ _id: userId }).session(session);
+      if (deleted.deletedCount !== 1) {
+        throw new Error("Account deletion did not complete");
+      }
+
+      if (mediaKeys.length) {
+        const [job] = await AccountDeletionCleanup.create(
+          [{ bucket: process.env.AWS_BUCKET_NAME || "", keys: mediaKeys }],
+          { session },
+        );
+        mediaCleanupJob = job;
+      }
+    });
+    await session.endSession().catch((error) => {
+      console.error("Failed to close account deletion session:", error);
+    });
+    session = null;
+
+    if (!accountFound) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    if (mediaCleanupJob) {
+      try {
+        await processAccountDeletionCleanup(mediaCleanupJob);
+      } catch (error) {
+        console.error("Account media cleanup queued for retry:", error);
+      }
+    }
+
+    return res.status(200).json({ message: "Account deleted successfully" });
+  } catch (error) {
+    console.error("Delete own account error:", error);
+    return res.status(500).json({ message: "Failed to delete account" });
+  } finally {
+    if (session) {
+      await session.endSession().catch((error) => {
+        console.error("Failed to close account deletion session:", error);
+      });
+    }
   }
 };

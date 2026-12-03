@@ -5,7 +5,7 @@ const verifyToken = async (req, res, next) => {
   const token = req.headers['authorization']?.split(' ')[1];
 
   if (!token) {
-    return res.status(404).json({ message: "A token is required for authorization" });
+    return res.status(401).json({ message: "A token is required for authorization" });
   }
 
   try {
