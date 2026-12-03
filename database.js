@@ -1,13 +1,13 @@
-const mongoose = require('mongoose');
-require('dotenv').config()
-const connectDb= async () => {
-    try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log('connected');
- return mongoose.connection;
-} catch (error) {
-     console.error(error); 
-     process.exit(1);
-}
-}
-module.exports=connectDb
+const mongoose = require("mongoose");
+
+const connectDb = async () => {
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is missing. Set it in Backend/.env before starting the server.");
+  }
+
+  await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000 });
+  console.log("MongoDB connected");
+  return mongoose.connection;
+};
+
+module.exports = connectDb;

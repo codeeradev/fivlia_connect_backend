@@ -8,6 +8,8 @@ const Earning = require("../modals/earning");
 const BannerPlan = require("../modals/banner_type");
 const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
+const crypto = require("node:crypto");
 const { getDistanceKm } = require("../utils/location");
 const sendFcmPush = require("../utils/firebase/sendNotification");
 const Filter = require("../modals/filter");
@@ -212,6 +214,53 @@ exports.addAdminBanner = async (req, res) => {
   }
 };
 
+exports.bootstrapAdmin = async (req, res) => {
+  try {
+    const setupKey = process.env.ADMIN_SETUP_KEY;
+    if (!setupKey) {
+      return res.status(503).json({ message: "ADMIN_SETUP_KEY is not configured" });
+    }
+
+    const suppliedKey = req.get("x-admin-setup-key") || "";
+    const expected = Buffer.from(setupKey);
+    const supplied = Buffer.from(suppliedKey);
+    if (
+      expected.length !== supplied.length ||
+      !crypto.timingSafeEqual(expected, supplied)
+    ) {
+      return res.status(401).json({ message: "Invalid admin setup key" });
+    }
+
+    const name = String(req.body?.name || "Admin").trim() || "Admin";
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "Valid admin email is required" });
+    }
+    if (password.length < 12) {
+      return res.status(400).json({ message: "Admin password must be at least 12 characters" });
+    }
+
+    const existing = await setting.findOne().select("_id email password").lean();
+    if (existing?.email || existing?.password) {
+      return res.status(409).json({ message: "Admin is already configured" });
+    }
+
+    const values = { name, email, password: await bcrypt.hash(password, 12) };
+    const admin = existing
+      ? await setting.findByIdAndUpdate(existing._id, { $set: values }, { new: true })
+      : await setting.create(values);
+
+    return res.status(201).json({
+      message: "Admin created successfully",
+      admin: { name: admin.name, email: admin.email },
+    });
+  } catch (error) {
+    console.error("Admin bootstrap error:", error);
+    return res.status(500).json({ message: "Failed to create admin" });
+  }
+};
+
 exports.adminSetting = async (req, res) => {
   try {
     const {
@@ -239,7 +288,10 @@ exports.adminSetting = async (req, res) => {
     }
 
     if (password !== undefined) {
-      updateData.password = password;
+      if (String(password).length < 12) {
+        return res.status(400).json({ message: "Admin password must be at least 12 characters" });
+      }
+      updateData.password = await bcrypt.hash(String(password), 12);
     }
 
     if (term_and_conditons !== undefined) {
@@ -313,7 +365,7 @@ exports.adminLogin = async (req, res) => {
     if (!settings || !settings.email || !settings.password) {
       return res.status(404).json({
         message:
-          "Admin credentials are not configured. Please update settings first.",
+          "Admin credentials are not configured. Bootstrap an admin first.",
       });
     }
 
@@ -322,7 +374,10 @@ exports.adminLogin = async (req, res) => {
     const incomingPassword = String(password);
     const storedPassword = String(settings.password);
 
-    if (incomingEmail !== storedEmail || incomingPassword !== storedPassword) {
+    const passwordMatches = storedPassword.startsWith("$2")
+      ? await bcrypt.compare(incomingPassword, storedPassword)
+      : incomingPassword === storedPassword;
+    if (incomingEmail !== storedEmail || !passwordMatches) {
       return res.status(401).json({
         message: "Invalid admin credentials",
       });
@@ -363,7 +418,7 @@ exports.adminLogin = async (req, res) => {
 
 exports.getAdminSetting = async (req, res) => {
   try {
-    const settings = await setting.findOne().lean();
+    const settings = await setting.findOne().select("-password").lean();
 
     if (!settings) {
       return res.status(404).json({

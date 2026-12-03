@@ -6,6 +6,9 @@ const path = require('path');
 const ROOT_FOLDER = 'fivliaMarket';
 
 const fileFilter = (req, file, cb) => {
+  if (!process.env.AWS_BUCKET_NAME) {
+    return cb(new Error('AWS_BUCKET_NAME is required for file uploads'));
+  }
   const allowedTypes = /jpeg|jpg|png|svg|gif|webp|avif|pdf/;
   const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
   const mimetype = allowedTypes.test(file.mimetype);
@@ -14,7 +17,7 @@ const fileFilter = (req, file, cb) => {
 };
 
 const upload = multer({
-  storage: multerS3({
+  storage: process.env.AWS_BUCKET_NAME ? multerS3({
     s3,
     bucket: process.env.AWS_BUCKET_NAME,  // e.g. fivliaproject
     contentType: multerS3.AUTO_CONTENT_TYPE,
@@ -24,11 +27,9 @@ const upload = multer({
     key: (req, file, cb) => {
       const ext = path.extname(file.originalname);
       const name = `${Date.now()}-${file.fieldname}${ext}`;
-
-      // ✅ no leading slash here
       cb(null, `${ROOT_FOLDER}/${file.fieldname}/${name}`);
     },
-  }),
+  }) : multer.memoryStorage(),
   fileFilter,
 });
 

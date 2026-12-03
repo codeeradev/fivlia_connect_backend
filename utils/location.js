@@ -1,4 +1,3 @@
-require("dotenv").config();
 const haversine = require("haversine-distance");
 
 const toNumber = (value) => {
@@ -72,5 +71,5 @@ const getDistanceKm = (lat1, lon1, lat2, lon2) => {
 module.exports = {
   getBannersWithinRadius,
   applyLocationFilter,
-  getDistanceKm,
+  getDistanceKm
 };

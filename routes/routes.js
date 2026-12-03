@@ -28,6 +28,7 @@ const {
 const { saveLocation, getCity } = require("../controlers/locationControler");
 const {
   adminSetting,
+  bootstrapAdmin,
   adminLogin,
   getAdminSetting,
   getAppSetting,
@@ -54,6 +55,7 @@ const {
   getUsers,
   addAdminUser,
   editAdminUser,
+  deleteAdminUser,
   getProfile,
   updateFcmToken,
   editProfile,
@@ -83,13 +85,14 @@ const {
 router.post("/register", upload, register);
 router.post("/login", login);
 router.post("/verify-otp", verifyOtp);
+router.post("/admin/bootstrap", bootstrapAdmin);
 router.post("/admin/login", adminLogin);
 router.post("/update-fcm-token", verifyToken, updateFcmToken);
 router.post("/edit-profile", upload, verifyToken, editProfile);
 router.post("/plan-renewal", verifyToken, planRenewal);
 router.post("/send-chat-notification", sendChatNotification);
 
-router.post("/admin/update-setting", upload, adminSetting);
+router.post("/admin/update-setting", verifyAdminToken, upload, adminSetting);
 router.post("/admin/addBanner", verifyAdminToken, upload, addAdminBanner);
 router.post("/admin/add-filter", verifyAdminToken, addFilter);
 router.post("/admin/edit-filter/:id", verifyAdminToken, editFilter);
@@ -101,6 +104,7 @@ router.get("/get-city", getCity);
 router.get("/getUsers", getUsers);
 router.post("/admin/add-user", verifyAdminToken, addAdminUser);
 router.post("/admin/edit-user/:userId", verifyAdminToken, editAdminUser);
+router.delete("/admin/delete-user/:userId", verifyAdminToken, deleteAdminUser);
 router.get("/getProfile", verifyToken, getProfile);
 // ---------------- CATEGORY ROUTES ----------------
 
@@ -151,7 +155,7 @@ router.get("/delete-banner/:bannerId", verifyToken, deleteBanner);
 router.get("/getBanner", verifyToken, getBanner);
 router.get("/get-all-banner", verifyAdminToken, getAllBanner);
 
-router.get("/admin/get-setting", getAdminSetting);
+router.get("/admin/get-setting", verifyAdminToken, getAdminSetting);
 router.get("/admin/dashboard", verifyAdminToken, getAdminDashboard);
 router.get("/get-app-setting", getAppSetting);
 

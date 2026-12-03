@@ -1,0 +1,176 @@
+{
+  "info": {
+    "_postman_id": "46536935-586b-42db-bbd7-2d91690395ad",
+    "name": "Fivlia Market - Bootstrap Admin, Login, Add and Delete User",
+    "description": "From a fresh database: set adminSetupKey from Backend/.env and choose adminEmail and adminPassword (12+ characters). Run Create Admin, Admin Login, Add New User, and Delete User in order. Login saves adminToken and Add New User saves userId automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Create Admin",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-admin-setup-key",
+            "value": "{{adminSetupKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Admin\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/admin/bootstrap",
+        "description": "One-time setup on a database without admin credentials. Uses ADMIN_SETUP_KEY from the local backend .env file. Returns 201 on creation and 409 if an admin already exists."
+      }
+    },
+    {
+      "name": "Admin Login",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/admin/login",
+        "description": "Log in with the admin credentials created by Create Admin. On success, saves the returned token to the adminToken collection variable."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 200) {",
+              "  const response = pm.response.json();",
+              "  if (response.token) {",
+              "    pm.collectionVariables.set('adminToken', response.token);",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Add New User",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Test User\",\n  \"mobileNumber\": \"9876543210\",\n  \"email\": \"postman-test@example.com\",\n  \"latitude\": 28.6139,\n  \"longitude\": 77.2090\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/admin/add-user",
+        "description": "Creates a user. Use a mobile number and email that do not already exist. A successful response contains user._id, which is saved to userId for the next request."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 201) {",
+              "  const response = pm.response.json();",
+              "  if (response.user && response.user._id) {",
+              "    pm.collectionVariables.set('userId', response.user._id);",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete User",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/admin/delete-user/{{userId}}",
+        "description": "Deletes the user created above. Returns 200 on success, 400 for an invalid user ID, 404 if absent, and 409 when the user has related records."
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8090/fivlia"
+    },
+    {
+      "key": "adminSetupKey",
+      "value": ""
+    },
+    {
+      "key": "adminEmail",
+      "value": ""
+    },
+    {
+      "key": "adminPassword",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    }
+  ]
+}

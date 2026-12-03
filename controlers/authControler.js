@@ -1,4 +1,5 @@
 const User = require("../modals/user");
+const mongoose = require("mongoose");
 const jwt = require("jsonwebtoken");
 const OtpModel = require("../modals/otp");
 const Product = require("../modals/product");
@@ -11,6 +12,8 @@ const { recordBannerEarning } = require("../utils/bannerEarnings");
 const UserNotification = require("../modals/userNotification");
 const { sendMessages } = require("../utils/sendMessages");
 const HelpForm = require("../modals/help_form");
+const Rating = require("../modals/rating");
+const Earning = require("../modals/earning");
 
 const {
   normalizeFcmToken,
@@ -606,5 +609,51 @@ exports.editAdminUser = async (req, res) => {
     return res
       .status(500)
       .json({ message: "Failed to update user", error: error.message });
+  }
+};
+
+exports.deleteAdminUser = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+
+    const user = await User.findById(userId).select("_id").lean();
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const relatedModels = [
+      ["products", Product],
+      ["banners", Banner],
+      ["ratings", Rating],
+      ["notifications", UserNotification],
+      ["help forms", HelpForm],
+      ["earnings", Earning],
+    ];
+    const relatedRecords = await Promise.all(
+      relatedModels.map(async ([name, model]) =>
+        (await model.exists({ userId })) ? name : null,
+      ),
+    );
+    const linked = relatedRecords.filter(Boolean);
+    if (linked.length) {
+      return res.status(409).json({
+        message: "User has related records and cannot be deleted",
+        relatedRecords: linked,
+      });
+    }
+
+    const deleted = await User.findByIdAndDelete(userId);
+    if (!deleted) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.status(200).json({ message: "User deleted successfully", userId });
+  } catch (error) {
+    console.error("Delete admin user error:", error);
+    return res.status(500).json({ message: "Failed to delete user" });
   }
 };
