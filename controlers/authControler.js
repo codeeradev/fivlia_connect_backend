@@ -11,7 +11,7 @@ const sendFcmPush = require("../utils/firebase/sendNotification");
 const { recordBannerEarning } = require("../utils/bannerEarnings");
 const UserNotification = require("../modals/userNotification");
 const { sendMessages } = require("../utils/sendMessages");
-const { TEST_OTP, isFixedTestOtpMobile, generateRandomOtp } = require("../utils/testOtp");
+const { TEST_OTP, isTestMobileNumber, isFixedTestOtpMobile, generateRandomOtp } = require("../utils/testOtp");
 const HelpForm = require("../modals/help_form");
 const Rating = require("../modals/rating");
 const Earning = require("../modals/earning");
@@ -29,6 +29,10 @@ const {
 exports.register = async (req, res) => {
   try {
     const { name, mobileNumber, email, adharCardNumber } = req.body;
+
+    if (isTestMobileNumber(mobileNumber) && !isFixedTestOtpMobile(mobileNumber)) {
+      return res.status(503).json({ message: "Test OTP is not enabled on this server" });
+    }
 
     const user = await User.findOne({
       $or: [{ mobileNumber }, { email }],
@@ -102,6 +106,10 @@ exports.login = async (req, res) => {
 
     if (!mobileNumber) {
       return res.status(400).json({ message: "mobileNumber is required" });
+    }
+
+    if (isTestMobileNumber(mobileNumber) && !isFixedTestOtpMobile(mobileNumber)) {
+      return res.status(503).json({ message: "Test OTP is not enabled on this server" });
     }
 
     const user = await User.findOne({ mobileNumber });
