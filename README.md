@@ -17,6 +17,10 @@ To create the first admin and test the add/delete user flow, import `postman/Add
 
 For user self deletion, use `DELETE /fivlia/account` with the user token returned by OTP verification. It removes the user's account and content without an admin token. See `SELF_DELETE_ACCOUNT_API.md` and `postman/Self-Delete-Account.postman_collection.json`.
 
+## Mobile developer OTP testing
+
+On a development backend, set `NODE_ENV=development` and `ENABLE_DEV_FIXED_OTP=true` in `.env`. For the existing user account with mobile number `8708933594` (or the same number stored with `+91`), each successful `POST /login` request creates the OTP `123456` without calling the SMS provider. The same test behavior applies after `POST /register` creates that account. Verify it through the normal `POST /verify-otp` endpoint within five minutes. All other numbers receive random OTPs through the normal SMS flow. The test override is disabled when `NODE_ENV=production`.
+
 S3 settings are needed for image upload and image validation routes. Firebase service account credentials are needed for push notifications. SMS sending also needs API credentials in the admin settings stored in MongoDB. Fill these in before using the corresponding features.
 
 The local `.env` is ignored by Git. Keep credentials there and do not commit them.

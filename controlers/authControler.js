@@ -11,6 +11,7 @@ const sendFcmPush = require("../utils/firebase/sendNotification");
 const { recordBannerEarning } = require("../utils/bannerEarnings");
 const UserNotification = require("../modals/userNotification");
 const { sendMessages } = require("../utils/sendMessages");
+const { TEST_OTP, isFixedTestOtpMobile, generateRandomOtp } = require("../utils/testOtp");
 const HelpForm = require("../modals/help_form");
 const Rating = require("../modals/rating");
 const Earning = require("../modals/earning");
@@ -50,21 +51,24 @@ exports.register = async (req, res) => {
       adharBackImage,
     });
 
-    const otp =
-      mobileNumber === "+919999999999"
-        ? 123456
-        : Math.floor(100000 + Math.random() * 900000);
+    const useFixedTestOtp = isFixedTestOtpMobile(mobileNumber);
+    const otp = useFixedTestOtp ? TEST_OTP : generateRandomOtp();
     const message = `Dear Customer Your Fivlia Login OTP code is ${otp}. Valid for 5 minutes. Do not share with others Fivlia - Delivery in Minutes!`;
 
     try {
+      if (useFixedTestOtp) await OtpModel.deleteMany({ mobileNumber });
       await OtpModel.create(
         {
           mobileNumber,
           otp,
-          expiresAt: Date.now() + 2 * 60 * 1000,
+          expiresAt: Date.now() + 5 * 60 * 1000,
         },
         { upsert: true, new: true },
       );
+
+      if (useFixedTestOtp) {
+        return res.status(200).json({ status: 1, message: "Test OTP ready" });
+      }
 
       const response = await sendMessages(
         mobileNumber,
@@ -105,10 +109,8 @@ exports.login = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const otp =
-      mobileNumber === "9999999999"
-        ? 123456
-        : Math.floor(100000 + Math.random() * 900000);
+    const useFixedTestOtp = isFixedTestOtpMobile(mobileNumber);
+    const otp = useFixedTestOtp ? TEST_OTP : generateRandomOtp();
     const message = `Dear Customer Your Fivlia Login OTP code is ${otp}. Valid for 5 minutes. Do not share with others Fivlia - Delivery in Minutes!`;
 
     const normalizedFcmToken = normalizeFcmToken(fcmToken);
@@ -118,14 +120,19 @@ exports.login = async (req, res) => {
     }
 
     try {
+      if (useFixedTestOtp) await OtpModel.deleteMany({ mobileNumber });
       await OtpModel.create(
         {
           mobileNumber,
           otp,
-          expiresAt: Date.now() + 2 * 60 * 1000,
+          expiresAt: Date.now() + 5 * 60 * 1000,
         },
         { upsert: true, new: true },
       );
+
+      if (useFixedTestOtp) {
+        return res.status(200).json({ status: 1, message: "Test OTP ready" });
+      }
 
       const response = await sendMessages(
         mobileNumber,
@@ -163,8 +170,11 @@ exports.verifyOtp = async (req, res) => {
       return res.status(401).json({ message: "Invalid mobile number" });
     }
 
-    const otpRecord = await OtpModel.findOne({ mobileNumber, otp });
-    console.log("otpRecord", otpRecord);
+    const otpRecord = await OtpModel.findOne({
+      mobileNumber,
+      otp,
+      expiresAt: { $gt: new Date() },
+    });
     if (!otpRecord) {
       return res.status(400).json({ message: "Invalid OTP" });
     }
