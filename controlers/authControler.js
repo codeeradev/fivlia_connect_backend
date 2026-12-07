@@ -10,8 +10,7 @@ const Setting = require("../modals/setting");
 const sendFcmPush = require("../utils/firebase/sendNotification");
 const { recordBannerEarning } = require("../utils/bannerEarnings");
 const UserNotification = require("../modals/userNotification");
-const { sendMessages } = require("../utils/sendMessages");
-const { TEST_OTP, isTestMobileNumber, isFixedTestOtpMobile, generateRandomOtp } = require("../utils/testOtp");
+const { TEST_OTP } = require("../utils/testOtp");
 const HelpForm = require("../modals/help_form");
 const Rating = require("../modals/rating");
 const Earning = require("../modals/earning");
@@ -29,10 +28,6 @@ const {
 exports.register = async (req, res) => {
   try {
     const { name, mobileNumber, email, adharCardNumber } = req.body;
-
-    if (isTestMobileNumber(mobileNumber) && !isFixedTestOtpMobile(mobileNumber)) {
-      return res.status(503).json({ message: "Test OTP is not enabled on this server" });
-    }
 
     const user = await User.findOne({
       $or: [{ mobileNumber }, { email }],
@@ -55,40 +50,21 @@ exports.register = async (req, res) => {
       adharBackImage,
     });
 
-    const useFixedTestOtp = isFixedTestOtpMobile(mobileNumber);
-    const otp = useFixedTestOtp ? TEST_OTP : generateRandomOtp();
-    const message = `Dear Customer Your Fivlia Login OTP code is ${otp}. Valid for 5 minutes. Do not share with others Fivlia - Delivery in Minutes!`;
-
     try {
-      if (useFixedTestOtp) await OtpModel.deleteMany({ mobileNumber });
-      await OtpModel.create(
-        {
-          mobileNumber,
-          otp,
-          expiresAt: Date.now() + 5 * 60 * 1000,
-        },
-        { upsert: true, new: true },
-      );
-
-      if (useFixedTestOtp) {
-        return res.status(200).json({ status: 1, message: "Test OTP ready" });
-      }
-
-      const response = await sendMessages(
+      await OtpModel.deleteMany({ mobileNumber });
+      await OtpModel.create({
         mobileNumber,
-        message,
-        "1707176060665820902",
-      );
-      return res.status(200).json({
-        status: 1,
-        message: "OTP sent successfully",
-        data: response,
+        otp: TEST_OTP,
+        expiresAt: Date.now() + 5 * 60 * 1000,
       });
+
+      // TEMPORARY: sendMessages/SMS is disabled; every number gets 123456.
+      return res.status(200).json({ status: 1, message: "Test OTP ready" });
     } catch (err) {
-      console.error("Failed to send OTP:", err);
+      console.error("Failed to create OTP:", err);
       return res.status(500).json({
         status: 2,
-        message: "Failed to send OTP",
+        message: "Failed to create OTP",
         error: err.message,
       });
     }
@@ -108,18 +84,10 @@ exports.login = async (req, res) => {
       return res.status(400).json({ message: "mobileNumber is required" });
     }
 
-    if (isTestMobileNumber(mobileNumber) && !isFixedTestOtpMobile(mobileNumber)) {
-      return res.status(503).json({ message: "Test OTP is not enabled on this server" });
-    }
-
     const user = await User.findOne({ mobileNumber });
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
-
-    const useFixedTestOtp = isFixedTestOtpMobile(mobileNumber);
-    const otp = useFixedTestOtp ? TEST_OTP : generateRandomOtp();
-    const message = `Dear Customer Your Fivlia Login OTP code is ${otp}. Valid for 5 minutes. Do not share with others Fivlia - Delivery in Minutes!`;
 
     const normalizedFcmToken = normalizeFcmToken(fcmToken);
     if (isLikelyFcmToken(normalizedFcmToken)) {
@@ -128,35 +96,20 @@ exports.login = async (req, res) => {
     }
 
     try {
-      if (useFixedTestOtp) await OtpModel.deleteMany({ mobileNumber });
-      await OtpModel.create(
-        {
-          mobileNumber,
-          otp,
-          expiresAt: Date.now() + 5 * 60 * 1000,
-        },
-        { upsert: true, new: true },
-      );
-
-      if (useFixedTestOtp) {
-        return res.status(200).json({ status: 1, message: "Test OTP ready" });
-      }
-
-      const response = await sendMessages(
+      await OtpModel.deleteMany({ mobileNumber });
+      await OtpModel.create({
         mobileNumber,
-        message,
-        "1707176060665820902",
-      );
-      return res.status(200).json({
-        status: 1,
-        message: "OTP sent successfully",
-        data: response,
+        otp: TEST_OTP,
+        expiresAt: Date.now() + 5 * 60 * 1000,
       });
+
+      // TEMPORARY: sendMessages/SMS is disabled; every number gets 123456.
+      return res.status(200).json({ status: 1, message: "Test OTP ready" });
     } catch (err) {
-      console.error("Failed to send OTP:", err);
+      console.error("Failed to create OTP:", err);
       return res.status(500).json({
         status: 2,
-        message: "Failed to send OTP",
+        message: "Failed to create OTP",
         error: err.message,
       });
     }
